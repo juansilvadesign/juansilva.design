@@ -23,7 +23,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--control-padding-block) var(--control-padding-inline);
-  border: var(--border-width-strong) solid var(--border-interactive);
+  border: var(--border-width-strong) solid var(--border-control);
   /* Pill, so all three action-row controls share one shape (2026-09-04).
    * Radius only — the shine sweep and the star logic are untouched. */
   border-radius: var(--radius-pill);
@@ -38,7 +38,7 @@
 }
 
 .source-button:hover {
-  border-color: var(--surface-interactive-hover);
+  border-color: var(--border-control);
   background: var(--surface);
 }
 

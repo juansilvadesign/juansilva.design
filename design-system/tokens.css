@@ -211,6 +211,7 @@
   --text-placeholder: var(--color-neutral-500);
   --border-subtle: var(--color-neutral-750);
   --border-default: var(--color-neutral-600);
+  --border-control: var(--color-neutral-500);
   --border-interactive: var(--color-white-a12);
   --primary: var(--color-cyan-400);
   /* `--primary` is the fill; `--primary-ink` is foreground ink. They happen
@@ -298,11 +299,11 @@
    * since the hero shares the class. Every value here is what `.button`
    * already resolved to on this canvas. */
   --hero-cta-fill: var(--surface-interactive);
-  --hero-cta-border: var(--border-interactive);
+  --hero-cta-border: var(--border-control);
   --hero-cta-ink: var(--text-heading);
   --hero-cta-radius: var(--radius-control);
   --hero-cta-fill-hover: var(--surface-interactive-hover);
-  --hero-cta-border-hover: var(--border-interactive);
+  --hero-cta-border-hover: var(--border-control);
   --hero-cta-ink-hover: var(--text-heading);
 
   /* The hero portrait's two cards and its light beam (Figma `23015:908`).
@@ -552,6 +553,7 @@
   --text-placeholder: var(--color-slate-600);
   --border-subtle: var(--color-gray-300);
   --border-default: var(--color-slate-400);
+  --border-control: var(--color-slate-500);
   --border-interactive: var(--color-black-a12);
   /* cyan-700, not cyan-500. `--on-primary` is white on this canvas (see
    * below) and white measures 3.13:1 on cyan-500 — under AA for the button

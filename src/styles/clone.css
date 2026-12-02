@@ -157,7 +157,7 @@ select {
   justify-content: center;
   gap: var(--control-gap);
   padding: var(--control-padding-block) var(--control-padding-inline);
-  border: var(--border-width-strong) solid var(--border-interactive);
+  border: var(--border-width-strong) solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface-interactive);
   color: var(--text-heading);
@@ -188,7 +188,7 @@ select {
   width: 100%;
   padding: var(--space-px-16) var(--space-px-8) var(--space-px-8);
   border: var(--border-width-none);
-  border-bottom: var(--border-width) solid var(--border-default);
+  border-bottom: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-none);
   background: var(--color-transparent);
   color: var(--text-heading);

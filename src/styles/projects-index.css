@@ -120,7 +120,7 @@
   color: var(--text-primary);
   cursor: pointer;
   background: transparent;
-  border: var(--border-width) solid var(--border-default);
+  border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-pill);
   transition:
     color var(--motion-fast) var(--ease-standard),
@@ -354,7 +354,7 @@
   font-size: var(--text-14);
   color: var(--text-primary);
   background: var(--surface);
-  border: var(--border-width) solid var(--border-default);
+  border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-control);
 }
 
@@ -585,13 +585,13 @@
    * whatever `--search-size` becomes. The open state below puts the right
    * padding back, where there is room for it.
    */
-  padding: 0 0 0 var(--search-size);
+  padding: 0 0 0 calc(var(--search-size) - 2 * var(--border-width));
   font-family: var(--font-ui);
   font-size: var(--text-14);
   color: var(--text-primary);
   cursor: pointer;
   background: var(--surface);
-  border: 0;
+  border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-pill);
   box-shadow: var(--search-lift);
   /* Safari otherwise refuses height and padding on a search input. */
@@ -610,7 +610,8 @@
 .search__input:focus,
 .search__input:not(:placeholder-shown) {
   width: var(--search-open);
-  padding-right: var(--space-px-16);
+  padding-left: calc(var(--search-size) - var(--border-width));
+  padding-right: calc(var(--space-px-16) - var(--border-width));
   cursor: text;
   box-shadow: var(--search-well);
 }
@@ -712,7 +713,7 @@
   height: var(--toggle-h);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  box-shadow: inset 0 0 0 var(--border-width) var(--border-default);
+  box-shadow: inset 0 0 0 var(--border-width) var(--border-control);
 }
 
 /*
