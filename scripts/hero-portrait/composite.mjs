@@ -16,9 +16,13 @@
 import { stdin, stdout, argv, exit } from "node:process";
 
 const [W, H] = argv.slice(2, 4).map(Number);
-const [r0, g0, b0, r1, g1, b1] = argv.slice(4, 10).map(Number);
-if (!W || !H || [r0, g0, b0, r1, g1, b1].some((v) => Number.isNaN(v))) {
-  console.error("usage: composite.mjs W H r0 g0 b0 r1 g1 b1");
+const origin = argv.slice(4, 10).map(Number);
+const destination = argv.slice(10, 16).map(Number);
+const flip = Number(argv[16]);
+const valid = (stops) => stops.length === 6 && stops.every(Number.isFinite);
+if (!W || !H || !valid(origin) ||
+    (argv.length !== 10 && (argv.length !== 17 || !valid(destination) || !Number.isInteger(flip) || flip < 0))) {
+  console.error("usage: composite.mjs W H r0 g0 b0 r1 g1 b1 [r0 g0 b0 r1 g1 b1 flip]");
   exit(2);
 }
 
@@ -34,23 +38,28 @@ const clip255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
 // Gradient per pixel: t = 0.5 + (y/H − x/W)/2 is CSS's "to bottom left" magic-corner ramp,
 // which is also what Figma's normalised (1,0)→(0,1) handles produce on a non-square node.
-const grad = new Float32Array(W * H * 3);
-for (let y = 0; y < H; y++) {
-  for (let x = 0; x < W; x++) {
-    const t = 0.5 + ((y + 0.5) / H - (x + 0.5) / W) / 2;
-    const i = (y * W + x) * 3;
-    grad[i] = r0 + (r1 - r0) * t;
-    grad[i + 1] = g0 + (g1 - g0) * t;
-    grad[i + 2] = b0 + (b1 - b0) * t;
+function gradient([r0, g0, b0, r1, g1, b1]) {
+  const grad = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const t = 0.5 + ((y + 0.5) / H - (x + 0.5) / W) / 2;
+      const i = (y * W + x) * 3;
+      grad[i] = r0 + (r1 - r0) * t;
+      grad[i + 1] = g0 + (g1 - g0) * t;
+      grad[i + 2] = b0 + (b1 - b0) * t;
+    }
   }
+  return grad;
 }
+const before = gradient(origin);
+const after = destination.length ? gradient(destination) : before;
 
 const IN = W * H * 4;
 const frame = Buffer.allocUnsafe(IN);
 let filled = 0;
 let frames = 0;
 
-function compositeFrame(src) {
+function compositeFrame(src, grad) {
   const out = Buffer.allocUnsafe(W * H * 3);
   for (let p = 0, y = 0; y < H; y++) {
     const hairRow = y < HAIR_ROWS;
@@ -91,7 +100,7 @@ stdin.on("data", (chunk) => {
     filled += n;
     off += n;
     if (filled === IN) {
-      const out = compositeFrame(frame);
+      const out = compositeFrame(frame, frames >= flip ? after : before);
       filled = 0;
       frames++;
       if (!stdout.write(out)) {

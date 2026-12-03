@@ -1,0 +1,9 @@
+{
+  "fps": 24,
+  "clips": {
+    "to-dark-smile": {"master": "white-to-black-smile_1", "open": 14, "change": 44},
+    "to-dark-neutral": {"master": "white-to-black-neutral_1", "open": 31, "change": 61},
+    "to-light-smile": {"master": "black-to-white-smile_1", "open": 22, "change": 52},
+    "to-light-neutral": {"master": "black-to-white-neutral_1", "open": 22, "change": 52}
+  }
+}
