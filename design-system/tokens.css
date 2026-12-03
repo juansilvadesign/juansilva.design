@@ -475,6 +475,8 @@
   --motion-fast: 200ms;
   --motion-base: 300ms;
   --motion-decorative: 2400ms;
+  --motion-reveal: 900ms;
+  --ease-reveal: cubic-bezier(0.33, 1, 0.68, 1);
   --motion-reduced: 1ms;
   --ease-standard: ease;
   --ease-sweep: ease-in-out;

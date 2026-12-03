@@ -7,6 +7,8 @@
  * ⛔ The card gradient is BAKED into every file here (`--color-portrait-*` in
  * tokens.css). Re-render the set when those stops change.
  */
+import clipData from "./hero-clips.json";
+
 const HERO = "https://cdn.juanpablosilva.com.br/juansilva.design/hero";
 
 type Theme = "dark" | "light";
@@ -35,15 +37,18 @@ export const heroPortrait = {
   } satisfies Record<Theme, { src: CdnUrl; srcset: string }>,
   /**
    * A clip is `${clipBase}to-${theme}-${take}.{webm,mp4}` — named for the theme
-   * it lands on, so `to-dark-*` is the white suit turning black. Each one bakes
-   * its DESTINATION card, because the page has already repainted by the time it
-   * starts.
+   * it lands on. The card starts in the origin theme and flips at the first
+   * wardrobe change. Both the renderer and player read the same frame plan.
    */
-  clipBase: `${HERO}/`,
+  clipBase: `${HERO}/snap/`,
+  fps: clipData.fps,
+  snapTimes: Object.fromEntries(Object.entries(clipData.clips).map(
+    ([name, clip]) => [name, (clip.change - clip.open) / clipData.fps],
+  )),
   takes: ["smile", "neutral"],
   /**
    * ⛔ Names the VP9 profile AND level actually shipped (read back with
-   * ffprobe). A bare `video/webm` lets a browser claim support by MIME and then
+   * the render report). A bare `video/webm` lets a browser claim support by MIME and then
    * fail to decode — the blank-box failure the case-study loops already hit.
    * H.264 needs no test: every browser that runs this script decodes it.
    */

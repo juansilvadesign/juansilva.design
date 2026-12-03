@@ -41,6 +41,8 @@ const copy = t(lang);
       data-hero-portrait
       data-clip-base={heroPortrait.clipBase}
       data-clip-takes={heroPortrait.takes.join(" ")}
+      data-clip-fps={heroPortrait.fps}
+      data-snap-times={JSON.stringify(heroPortrait.snapTimes)}
       data-webm-type={heroPortrait.webmType}
     >
       <span class="hero__card hero__card--back" aria-hidden="true"></span>
@@ -190,120 +192,247 @@ const copy = t(lang);
   </div>
 </section>
 
-{/*
-  The portrait's theme-change controller. Inline and dependency-free, like the
-  switch it listens to: `ThemeToggle` fires `themechange` from every path that
-  repaints the page (click, another tab, the OS preference), and this plays the
-  clip that lands on the new theme.
-
-  - The take is random per change (`data-clip-takes`), chosen when the pointer
-    or focus first reaches a switch, so the clip it will play is already
-    downloading by the time the click lands.
-  - Reduced motion, Save-Data and a hidden tab get the still swap instead —
-    which is also the no-JS behaviour, since the stills are plain CSS.
-  - A clip that cannot play (blocked, 404, decode error) falls back the same
-    way; there is no state in which the card is left empty.
-*/}
+{/* The homepage handles user requests. Other theme changes show the matching still. */}
 <script is:inline>
   (function () {
     var host = document.querySelector("[data-hero-portrait]");
     if (!host) return;
+    var card = host.querySelector(".hero__card--front");
     var clips = host.querySelectorAll("[data-hero-clip]");
-    if (clips.length !== 2 || typeof clips[0].play !== "function") return;
+    if (!card || clips.length !== 2 || typeof clips[0].play !== "function") return;
 
     var root = document.documentElement;
-    var base = host.getAttribute("data-clip-base") || "";
-    var takes = (host.getAttribute("data-clip-takes") || "smile").split(" ");
-    var webmType = host.getAttribute("data-webm-type") || "";
+    var base = host.dataset.clipBase;
+    var takes = host.dataset.clipTakes.split(" ");
+    var fps = Number(host.dataset.clipFps);
+    var times = JSON.parse(host.dataset.snapTimes);
+    var webmType = host.dataset.webmType;
     var ext = webmType && clips[0].canPlayType(webmType) ? ".webm" : ".mp4";
-    var motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-    var theme = root.dataset.theme === "light" ? "light" : "dark";
-    var front = null; // the player on top, or null while the still shows
-    var planned = null; // { theme, url } chosen on intent, spent by the next change
+    var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var front = null;
+    var planned = null;
+    var pending = null;
+    var reveal = null;
+    var committingClip = false;
 
-    var still = function (name) {
-      return host.querySelector('[data-theme-art="' + name + '"]');
-    };
-    // The visible still loads now; the other waits for intent (see `prime`).
-    if (still(theme)) still(theme).loading = "eager";
+    function eager(theme) {
+      var still = host.querySelector('[data-theme-art="' + theme + '"]');
+      if (still) still.loading = "eager";
+    }
+    eager(root.dataset.theme);
 
-    var clipFor = function (name) {
-      return base + "to-" + name + "-" + takes[Math.floor(Math.random() * takes.length)] + ext;
-    };
-    var spare = function () {
+    function choose(theme) {
+      var name = "to-" + theme + "-" + takes[Math.floor(Math.random() * takes.length)];
+      return { theme: theme, url: base + name + ext, snap: times[name] };
+    }
+    function spare() {
       return front === clips[0] ? clips[1] : clips[0];
-    };
-    var stillOnly = function () {
-      var saver = navigator.connection && navigator.connection.saveData;
-      return document.hidden || saver || (motion && motion.matches);
-    };
-    var load = function (clip, url) {
+    }
+    function stillOnly() {
+      return document.hidden || (navigator.connection && navigator.connection.saveData) || motion.matches;
+    }
+    function visible(box) {
+      var width = Math.max(0, Math.min(box.right, root.clientWidth) - Math.max(box.left, 0));
+      var height = Math.max(0, Math.min(box.bottom, root.clientHeight) - Math.max(box.top, 0));
+      return box.width * box.height > 0 && width * height >= box.width * box.height / 2;
+    }
+    function load(clip, url) {
       if (clip.getAttribute("src") === url) return;
-      // `preload` first: the markup's `none` would otherwise govern the load
-      // that assigning `src` starts.
       clip.preload = "auto";
       clip.setAttribute("src", url);
-    };
-
-    var prime = function () {
-      var next = theme === "dark" ? "light" : "dark";
-      if (!planned || planned.theme !== next) planned = { theme: next, url: clipFor(next) };
-      if (still(next)) still(next).loading = "eager";
-      if (!stillOnly()) load(spare(), planned.url);
-    };
-
-    var raise = function (clip) {
+    }
+    function prime() {
+      if (pending) return;
+      var next = root.dataset.theme === "dark" ? "light" : "dark";
+      if (!planned || planned.theme !== next) planned = choose(next);
+      eager(next);
+      if (!stillOnly() && visible(card.getBoundingClientRect())) load(spare(), planned.url);
+    }
+    function raise(clip) {
       var previous = front;
       front = clip;
-      clip.classList.remove("is-leaving");
+      clip.classList.remove("is-leaving", "is-dropped");
       clip.classList.add("is-front");
       if (!previous || previous === clip) return;
       previous.classList.remove("is-front");
       previous.classList.add("is-leaving");
       window.setTimeout(function () {
-        if (previous === front) return;
+        if (previous === front || (pending && pending.clip === previous)) return;
         previous.classList.remove("is-leaving");
         previous.pause();
       }, 400);
-    };
-
-    var drop = function () {
-      if (!front) return;
-      front.classList.remove("is-front");
-      front.pause();
-      front = null;
-    };
-
-    document.addEventListener("themechange", function (event) {
-      var next = event.detail && event.detail.theme === "light" ? "light" : "dark";
-      if (next === theme) return; // the switch's own first sync, or a repeat
-      theme = next;
-      if (still(next)) still(next).loading = "eager";
-      var url = planned && planned.theme === next ? planned.url : clipFor(next);
-      planned = null;
-      if (stillOnly()) {
-        drop();
+    }
+    function drop(clip) {
+      if (clip.classList.contains("is-front") || clip.classList.contains("is-leaving")) {
+        clip.classList.add("is-dropped");
+        clip.classList.remove("is-front", "is-leaving");
+        window.requestAnimationFrame(function () { clip.classList.remove("is-dropped"); });
+      }
+      clip.pause();
+      if (front === clip) front = null;
+    }
+    function dropAll() {
+      clips.forEach(drop);
+    }
+    function cancel() {
+      if (!pending) return;
+      var request = pending;
+      pending = null;
+      request.cleanup();
+      drop(request.clip);
+    }
+    function finishReveal() {
+      if (!reveal) return;
+      var current = reveal;
+      reveal = null;
+      current.commit();
+      current.transition.skipTransition();
+      root.classList.remove("theme-revealing");
+    }
+    function paint(commit, keepClip, box) {
+      var done = false;
+      function apply() {
+        if (done) return;
+        done = true;
+        committingClip = keepClip;
+        try { commit(); } finally { committingClip = false; }
+      }
+      if (!box || !document.startViewTransition) {
+        apply();
         return;
       }
-
-      var clip = spare();
-      load(clip, url);
-      var onPlaying = function () {
-        clip.removeEventListener("playing", onPlaying);
-        if (theme === next) raise(clip);
-      };
-      clip.addEventListener("playing", onPlaying);
-      clip.currentTime = 0;
-      // Called inside the change handler on purpose: it is still the click's
-      // task, which is what lets strict autoplay policies (iOS Low Power
-      // Mode) treat this as user-initiated playback.
-      var attempt = clip.play();
-      if (attempt && typeof attempt.catch === "function") {
-        attempt.catch(function () {
-          clip.removeEventListener("playing", onPlaying);
-          if (theme === next) drop();
-        });
+      var corner = getComputedStyle(card).borderTopLeftRadius.split(" ")[0];
+      var radius = parseFloat(corner);
+      if (corner.endsWith("%")) radius = radius * box.width / 100;
+      var insets = [box.top, root.clientWidth - box.right, root.clientHeight - box.bottom, box.left];
+      var distance = Math.max.apply(null, insets) + radius;
+      function inset(sides) {
+        return "inset(" + sides.map(function (side) { return side + "px"; }).join(" ") + " round " + radius + "px)";
       }
+      var settings = getComputedStyle(root);
+      var time = settings.getPropertyValue("--motion-reveal").trim();
+      var duration = parseFloat(time) * (time.endsWith("ms") ? 1 : 1000);
+      var easing = settings.getPropertyValue("--ease-reveal").trim();
+      root.classList.add("theme-revealing");
+      var transition;
+      try {
+        transition = document.startViewTransition(apply);
+      } catch {
+        root.classList.remove("theme-revealing");
+        apply();
+        return;
+      }
+      var current = { transition: transition, commit: apply };
+      reveal = current;
+      transition.ready.then(function () {
+        if (reveal !== current) return;
+        root.animate([
+          { clipPath: inset(insets) },
+          { clipPath: inset(insets.map(function (side) { return side - distance; })) },
+        ], { duration: duration, easing: easing, pseudoElement: "::view-transition-new(root)" });
+      }).catch(function () { transition.skipTransition(); });
+      transition.finished.catch(apply).finally(function () {
+        if (reveal !== current) return;
+        reveal = null;
+        root.classList.remove("theme-revealing");
+      });
+    }
+
+    document.addEventListener("themerequest", function (event) {
+      finishReveal();
+      var next = event.detail.theme;
+      if (pending) cancel();
+      if (next === root.dataset.theme || stillOnly() || !visible(card.getBoundingClientRect())) {
+        dropAll();
+        return;
+      }
+      event.preventDefault();
+      eager(next);
+      var plan = planned && planned.theme === next ? planned : choose(next);
+      planned = null;
+      var clip = spare();
+      var frame, timer;
+      var started = false;
+      var hasFrameCallback = typeof clip.requestVideoFrameCallback === "function";
+      var request = { clip: clip, cleanup: cleanup };
+      pending = request;
+
+      function cleanup() {
+        window.clearTimeout(timer);
+        if (hasFrameCallback) clip.cancelVideoFrameCallback(frame);
+        else window.cancelAnimationFrame(frame);
+        clip.removeEventListener("error", failure);
+        clip.removeEventListener("playing", playing);
+      }
+      function settle(keepClip, allowReveal) {
+        if (pending !== request) return;
+        pending = null;
+        cleanup();
+        if (!keepClip) dropAll();
+        var box = card.getBoundingClientRect();
+        paint(event.detail.commit, keepClip, allowReveal && !stillOnly() && visible(box) ? box : null);
+      }
+      function failure() {
+        settle(false, false);
+      }
+      function playing() {
+        if (pending !== request) return;
+        started = true;
+        raise(clip);
+      }
+      function check(time) {
+        if (pending !== request) return;
+        if (started && !clip.seeking && !document.hidden && time >= plan.snap - 0.5 / fps) settle(true, true);
+        else watch();
+      }
+      function watch() {
+        if (hasFrameCallback) {
+          frame = clip.requestVideoFrameCallback(function (_, metadata) { check(metadata.mediaTime); });
+        } else {
+          frame = window.requestAnimationFrame(function () { check(clip.currentTime); });
+        }
+      }
+      request.failure = failure;
+      timer = window.setTimeout(failure, (plan.snap + 1) * 1000);
+      clip.addEventListener("error", failure);
+      clip.addEventListener("playing", playing);
+      try {
+        clip.pause();
+        load(clip, plan.url);
+        clip.currentTime = 0;
+        watch();
+        // Start while the switch's user activation is still on the stack.
+        var attempt = clip.play();
+        if (attempt) attempt.catch(failure);
+      } catch {
+        failure();
+      }
+    });
+
+    document.addEventListener("themechange", function (event) {
+      eager(event.detail.theme);
+      if (!committingClip) dropAll();
+    });
+    document.addEventListener("themecancel", function () {
+      finishReveal();
+      cancel();
+      dropAll();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && pending) pending.failure();
+    });
+
+    // A root snapshot can retarget pointer clicks to html while it animates.
+    // Forward only a hit inside the live switch to its native checkbox.
+    document.addEventListener("click", function (event) {
+      if (!reveal || event.target !== root || event.detail === 0) return;
+      var switcher = Array.from(document.querySelectorAll("[data-theme-switch]")).find(function (item) {
+        var bounds = item.getBoundingClientRect();
+        return event.clientX >= bounds.left && event.clientX < bounds.right &&
+          event.clientY >= bounds.top && event.clientY < bounds.bottom;
+      });
+      var input = switcher && switcher.querySelector('input[type="checkbox"]');
+      if (input) input.click();
     });
 
     document.querySelectorAll("[data-theme-switch]").forEach(function (switcher) {
@@ -315,6 +444,24 @@ const copy = t(lang);
 </script>
 
 <style>
+  :global(html.theme-revealing::view-transition),
+  :global(html.theme-revealing::view-transition-group(root)),
+  :global(html.theme-revealing::view-transition-image-pair(root)),
+  :global(html.theme-revealing::view-transition-old(root)),
+  :global(html.theme-revealing::view-transition-new(root)) {
+    pointer-events: none;
+  }
+
+  :global(html.theme-revealing::view-transition-old(root)),
+  :global(html.theme-revealing::view-transition-new(root)) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  :global(html.theme-revealing::view-transition-new(root)) {
+    z-index: 1;
+  }
+
   .hero {
     padding: var(--space-px-24) var(--space-px-16);
   }
@@ -389,6 +536,8 @@ const copy = t(lang);
     z-index: 2;
     opacity: 1;
   }
+
+  .hero__clip.is-dropped { transition: none; }
 
   .hero__clip.is-leaving {
     z-index: 1;

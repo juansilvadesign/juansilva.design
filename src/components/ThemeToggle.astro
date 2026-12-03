@@ -12,9 +12,8 @@
  *    tokens.css. It had been remapped onto theme roles — cyan-700 sky,
  *    amber-200 sun, slate moon — which kept the no-raw-hex rule and repainted
  *    the illustration. The inset rim lights also lost their 0.062em blur.
- * 2. **State comes only from `html[data-theme]`** (plus `html.no-js`), never
- *    from `:checked`. See the note on the night-state block for why the old
- *    pairing made its own light-theme overrides unreachable.
+ * 2. The root theme supplies the resting scene. A pending homepage snap
+ *    temporarily overrides the switch art without repainting the page.
  */
 import { t, type Locale } from "../i18n";
 
@@ -100,34 +99,52 @@ const copy = t(lang);
         switcher.setAttribute("title", label);
       };
 
-      var apply = function (theme, persist) {
+      var requestId = 0;
+      var apply = function (theme) {
+        var changed = root.dataset.theme !== theme;
         root.dataset.theme = theme;
+        delete switcher.dataset.pending;
         sync(theme);
-        if (persist) {
-          try {
-            localStorage.setItem(KEY, theme);
-          } catch (error) {}
-        }
-        document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: theme } }));
+        if (changed) document.dispatchEvent(new CustomEvent("themechange", { detail: { theme: theme } }));
+      };
+
+      var instant = function (theme) {
+        requestId++;
+        document.dispatchEvent(new Event("themecancel"));
+        apply(theme);
       };
 
       var initial = validTheme(root.dataset.theme) ? root.dataset.theme : storedTheme() || defaultTheme();
-      apply(initial, false);
+      apply(initial);
 
       input.addEventListener("change", function () {
-        apply(input.checked ? "dark" : "light", true);
+        var theme = input.checked ? "dark" : "light";
+        var id = ++requestId;
+        var commit = function () {
+          if (id === requestId) {
+            requestId++;
+            apply(theme);
+          }
+        };
+        sync(theme);
+        switcher.dataset.pending = theme;
+        try {
+          localStorage.setItem(KEY, theme);
+        } catch (error) {}
+        var request = new CustomEvent("themerequest", { cancelable: true, detail: { theme: theme, commit: commit } });
+        if (document.dispatchEvent(request)) commit();
       });
 
       window.addEventListener("storage", function (event) {
         if (event.key && event.key !== KEY) return;
         var next = validTheme(event.newValue) ? event.newValue : defaultTheme();
-        apply(next, false);
+        instant(next);
       });
 
       var media = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
       if (media && typeof media.addEventListener === "function") {
         media.addEventListener("change", function (event) {
-          if (!storedTheme()) apply(event.matches ? "dark" : "light", false);
+          if (!storedTheme()) instant(event.matches ? "dark" : "light");
         });
       }
     });
@@ -368,20 +385,10 @@ const copy = t(lang);
   /*
    * ── Night state ─────────────────────────────────────────────────────────
    *
-   * ONE source of truth: the root attribute. What stood here paired every rule
-   * with `.theme-switch__checkbox:checked + …` and then tried to override the
-   * pair with `:global(html[data-theme="light"]) …`. That override could never
-   * land. Astro scopes both sides, so the checked half measures (0,5,0) — two
-   * classes, `:checked`, two `data-astro-cid` attributes — against (0,3,1) for
-   * the root half. Higher specificity wins regardless of source order, so the
-   * six light rules below the fold were dead CSS, and the switch's art was
-   * decided by the checkbox alone the whole time.
-   *
-   * Dropping `:checked` from the visuals costs nothing: `apply()` writes
-   * `root.dataset.theme` synchronously inside the change handler, so the art
-   * still turns on the same tick as the click. It also removes a way for the
-   * two to disagree — a checkbox the script had not yet synced used to outrank
-   * the attribute the blocking head script had already written.
+   * At rest the root attribute paints the art, including on the first paint.
+   * A pending request temporarily supplies the switch's own theme. The root
+   * dark selectors explicitly exclude a pending light switch so Astro's
+   * scoped specificity cannot make the old day/night state stick.
    *
    * ⛔ `html.no-js` is load-bearing, not belt-and-braces. With scripting off no
    * `data-theme` is ever written, `:root` keeps the dark palette, and the
@@ -389,27 +396,32 @@ const copy = t(lang);
    * this selector the page would be dark and the switch would show high noon.
    * BaseLayout ships the class and removes it in its first DOM statement.
    */
-  :global(html[data-theme="dark"]) .theme-switch__container,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__container,
+  .theme-switch[data-pending="dark"] .theme-switch__container,
   :global(html.no-js) .theme-switch__container {
     background-color: var(--container-night-bg);
   }
 
-  :global(html[data-theme="dark"]) .theme-switch__circle-container,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__circle-container,
+  .theme-switch[data-pending="dark"] .theme-switch__circle-container,
   :global(html.no-js) .theme-switch__circle-container {
     left: calc(100% - var(--circle-container-offset) - var(--circle-container-diameter));
   }
 
-  :global(html[data-theme="dark"]) .theme-switch__moon,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__moon,
+  .theme-switch[data-pending="dark"] .theme-switch__moon,
   :global(html.no-js) .theme-switch__moon {
     transform: translateX(0);
   }
 
-  :global(html[data-theme="dark"]) .theme-switch__clouds,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__clouds,
+  .theme-switch[data-pending="dark"] .theme-switch__clouds,
   :global(html.no-js) .theme-switch__clouds {
     bottom: -4.062em;
   }
 
-  :global(html[data-theme="dark"]) .theme-switch__stars-container,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__stars-container,
+  .theme-switch[data-pending="dark"] .theme-switch__stars-container,
   :global(html.no-js) .theme-switch__stars-container {
     top: 50%;
     transform: translateY(-50%);
@@ -432,7 +444,8 @@ const copy = t(lang);
     left: calc(var(--circle-container-offset) + 0.187em);
   }
 
-  :global(html[data-theme="dark"]) .theme-switch__circle-container:hover,
+  :global(html[data-theme="dark"]) .theme-switch:not([data-pending="light"]) .theme-switch__circle-container:hover,
+  .theme-switch[data-pending="dark"] .theme-switch__circle-container:hover,
   :global(html.no-js) .theme-switch__circle-container:hover {
     left: calc(100% - var(--circle-container-offset) - var(--circle-container-diameter) - 0.187em);
   }
