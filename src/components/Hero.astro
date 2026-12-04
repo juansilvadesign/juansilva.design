@@ -223,7 +223,8 @@ const copy = t(lang);
 
     function choose(theme) {
       var name = "to-" + theme + "-" + takes[Math.floor(Math.random() * takes.length)];
-      return { theme: theme, url: base + name + ext, snap: times[name] };
+      var shape = Math.random() < 0.5 ? "iris" : "rectangle";
+      return { theme: theme, url: base + name + ext, snap: times[name], shape: shape };
     }
     function spare() {
       return front === clips[0] ? clips[1] : clips[0];
@@ -289,7 +290,7 @@ const copy = t(lang);
       current.transition.skipTransition();
       root.classList.remove("theme-revealing");
     }
-    function paint(commit, keepClip, box) {
+    function paint(commit, keepClip, box, shape) {
       var done = false;
       function apply() {
         if (done) return;
@@ -301,13 +302,30 @@ const copy = t(lang);
         apply();
         return;
       }
-      var corner = getComputedStyle(card).borderTopLeftRadius.split(" ")[0];
-      var radius = parseFloat(corner);
-      if (corner.endsWith("%")) radius = radius * box.width / 100;
-      var insets = [box.top, root.clientWidth - box.right, root.clientHeight - box.bottom, box.left];
-      var distance = Math.max.apply(null, insets) + radius;
-      function inset(sides) {
-        return "inset(" + sides.map(function (side) { return side + "px"; }).join(" ") + " round " + radius + "px)";
+      // The reveal uses one of two shapes drawn in choose().
+      var start, end;
+      if (shape === "iris") {
+        var x = box.left + box.width / 2;
+        var y = box.top + box.height / 2;
+        var firstRadius = Math.hypot(box.width, box.height) / 2;
+        var lastRadius = Math.hypot(
+          Math.max(Math.abs(x), Math.abs(root.clientWidth - x)),
+          Math.max(Math.abs(y), Math.abs(root.clientHeight - y))
+        );
+        var center = "px at " + x + "px " + y + "px)";
+        start = "circle(" + firstRadius + center;
+        end = "circle(" + lastRadius + center;
+      } else {
+        var corner = getComputedStyle(card).borderTopLeftRadius.split(" ")[0];
+        var radius = parseFloat(corner);
+        if (corner.endsWith("%")) radius = radius * box.width / 100;
+        var insets = [box.top, root.clientWidth - box.right, root.clientHeight - box.bottom, box.left];
+        var distance = Math.max.apply(null, insets) + radius;
+        function inset(sides) {
+          return "inset(" + sides.map(function (side) { return side + "px"; }).join(" ") + " round " + radius + "px)";
+        }
+        start = inset(insets);
+        end = inset(insets.map(function (side) { return side - distance; }));
       }
       var settings = getComputedStyle(root);
       var time = settings.getPropertyValue("--motion-reveal").trim();
@@ -327,8 +345,8 @@ const copy = t(lang);
       transition.ready.then(function () {
         if (reveal !== current) return;
         root.animate([
-          { clipPath: inset(insets) },
-          { clipPath: inset(insets.map(function (side) { return side - distance; })) },
+          { clipPath: start },
+          { clipPath: end },
         ], { duration: duration, easing: easing, pseudoElement: "::view-transition-new(root)" });
       }).catch(function () { transition.skipTransition(); });
       transition.finished.catch(apply).finally(function () {
@@ -370,7 +388,7 @@ const copy = t(lang);
         cleanup();
         if (!keepClip) dropAll();
         var box = card.getBoundingClientRect();
-        paint(event.detail.commit, keepClip, allowReveal && !stillOnly() && visible(box) ? box : null);
+        paint(event.detail.commit, keepClip, allowReveal && !stillOnly() && visible(box) ? box : null, plan.shape);
       }
       function failure() {
         settle(false, false);
