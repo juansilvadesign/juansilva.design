@@ -1,0 +1,185 @@
+---
+/**
+ * /for/<token>/ — one application's three best projects, for one company.
+ *
+ * Application kit F3 (private plan: _config/plans/application-kit-engine.md).
+ *
+ * ⛔ THIS REPO IS PUBLIC, SO NO APPLICATION DATA LIVES HERE. The page reads the
+ * approved kits from the PRIVATE notes repo at build time (`FOR_KITS_DIR`, by
+ * default `../agency-overflow/applications/` beside this checkout). Only the
+ * built HTML reaches the server; which companies were applied to never enters
+ * this repo's history.
+ *
+ * ⚠️ deploy.mjs MIRRORS dist/ with a delete pass. A build that cannot see the
+ * kits (another machine, a checkout elsewhere) produces no /for/ pages, and its
+ * deploy UNPUBLISHES every one. Deploy only from the checkout beside the notes
+ * repo, or set FOR_KITS_DIR.
+ *
+ * The page is `noindex, nofollow`, the token is 32 random hex characters (never
+ * the company name), and it is a data swap on the existing ProjectCard, not a
+ * new layout.
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { getCollection, type CollectionEntry } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import ProjectCard from "../../components/ProjectCard.astro";
+import Contact from "../../components/Contact.astro";
+import Footer from "../../components/Footer.astro";
+
+interface Pick {
+  id: string;
+  why: string;
+}
+
+interface Props {
+  company: string | null;
+  role: string | null;
+  picks: { entry: CollectionEntry<"projects">; why: string }[];
+}
+
+export async function getStaticPaths() {
+  // ⛔ Declared HERE, not at module scope: Astro runs getStaticPaths in isolation,
+  // and a module-scope const is "not defined" there (the first build failed so).
+  const TOKEN = /^[0-9a-f]{32}$/;
+  const LEGAL_SUFFIX = /(?:,?\s+(?:inc|llc|ltd|limited|corp|corporation|gmbh|s\.?a|ltda|plc|co)\.?)+$/i;
+  /** 'Fluence International, Inc.' -> 'Fluence International' (the kit engine's display_company). */
+  const displayCompany = (name: unknown): string | null => {
+    const raw = typeof name === "string" ? name.trim() : "";
+    if (!raw || raw.toLowerCase() === "company hidden") return null;
+    return raw.replace(LEGAL_SUFFIX, "").trim() || raw;
+  };
+
+  const dir = process.env.FOR_KITS_DIR ?? resolve(process.cwd(), "../agency-overflow/applications");
+  if (!existsSync(dir)) return [];
+
+  const projects = new Map((await getCollection("projects")).map((entry) => [entry.id, entry]));
+  const seen = new Set<string>();
+  const paths = [];
+
+  for (const name of readdirSync(dir).sort()) {
+    const file = join(dir, name, "kit.json");
+    if (!existsSync(file)) continue;
+    const record = JSON.parse(readFileSync(file, "utf8"));
+    if (record.status !== "approved" || record.for?.published !== true) continue;
+
+    // A published kit that cannot render fails the BUILD (and so the deploy),
+    // rather than shipping a page with a hole in it.
+    const token = record.for?.token;
+    if (typeof token !== "string" || !TOKEN.test(token)) throw new Error(`${file}: for.token must be 32 hex characters`);
+    if (seen.has(token)) throw new Error(`${file}: duplicate for.token`);
+    seen.add(token);
+    const picks: Pick[] = record.kit?.portfolio?.picks ?? [];
+    if (picks.length !== 3) throw new Error(`${file}: a /for/ page needs exactly 3 picks, got ${picks.length}`);
+
+    paths.push({
+      params: { token },
+      props: {
+        company: displayCompany(record.company),
+        role: typeof record.title === "string" ? record.title : null,
+        picks: picks.map((pick) => {
+          const entry = projects.get(pick.id);
+          if (!entry) throw new Error(`${file}: pick "${pick.id}" has no published project`);
+          if (typeof pick.why !== "string" || !pick.why.trim()) throw new Error(`${file}: pick "${pick.id}" has no why line`);
+          return { entry, why: pick.why.trim() };
+        }),
+      },
+    });
+  }
+  return paths;
+}
+
+const { company, role, picks } = Astro.props;
+const { token } = Astro.params;
+const lang = "en" as const;
+const who = company ?? "your team";
+const title = `Selected work for ${who} — Juan Silva`;
+---
+
+<BaseLayout
+  {lang}
+  {title}
+  description={`Three projects chosen for ${who}${role ? `'s ${role} role` : ""}.`}
+  canonicalPath={`/for/${token}/`}
+  noindex
+  showNavigation={false}
+>
+  <main id="main-content" class="for-page">
+    <header class="for-page__intro">
+      <p class="for-page__eyebrow">Selected work</p>
+      <h1 class="for-page__title">For {who}{role && <span class="for-page__role">, {role}</span>}</h1>
+      <p class="for-page__lede">
+        Three projects from my portfolio, chosen for this role. Each one links to its full case study.
+      </p>
+    </header>
+
+    <ol class="for-page__list">
+      {
+        picks.map(({ entry, why }) => (
+          <li class="for-page__item">
+            <p class="for-page__why">{why}</p>
+            <ProjectCard {lang} project={entry} />
+          </li>
+        ))
+      }
+    </ol>
+  </main>
+  <Contact {lang} />
+  <Footer {lang} />
+</BaseLayout>
+
+<style>
+  .for-page {
+    max-width: var(--container-content);
+    margin: 0 auto;
+    padding: var(--space-px-96) var(--space-px-24) var(--space-px-64);
+  }
+
+  .for-page__eyebrow {
+    margin: 0 0 var(--space-px-12);
+    font-family: var(--font-ui);
+    font-size: 0.8125rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  .for-page__title {
+    margin: 0;
+    font-family: var(--font-display, var(--font-body));
+    font-size: clamp(2rem, 4vw, 3rem);
+    font-weight: 500;
+    line-height: 1.1;
+  }
+
+  .for-page__role {
+    opacity: 0.7;
+  }
+
+  .for-page__lede {
+    max-width: 40rem;
+    margin: var(--space-px-16) 0 0;
+    opacity: 0.85;
+  }
+
+  .for-page__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-px-48);
+    margin: var(--space-px-64) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .for-page__why {
+    max-width: 44rem;
+    margin: 0 0 var(--space-px-16);
+    font-size: 1.0625rem;
+  }
+
+  @media (min-width: 768px) {
+    .for-page {
+      padding: var(--space-px-112) var(--space-px-48) var(--space-px-64);
+    }
+  }
+</style>

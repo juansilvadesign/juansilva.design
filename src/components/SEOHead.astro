@@ -66,16 +66,21 @@ const defaultUrl = new URL(localizedPath(canonicalPath, defaultLocale), Astro.si
 />
 <link rel="canonical" href={canonicalUrl} />
 
+{/*
+  A noindex page has no alternates to advertise: the 404 has none, and a
+  /for/<token>/ page is English-only, so its "/pt/for/…" twin would be a 404.
+*/}
 {
-  hreflangPair.map(({ locale, hreflang }) => (
-    <link
-      rel="alternate"
-      hreflang={hreflang}
-      href={new URL(localizedPath(canonicalPath, locale), Astro.site)}
-    />
-  ))
+  !noindex &&
+    hreflangPair.map(({ locale, hreflang }) => (
+      <link
+        rel="alternate"
+        hreflang={hreflang}
+        href={new URL(localizedPath(canonicalPath, locale), Astro.site)}
+      />
+    ))
 }
-<link rel="alternate" hreflang="x-default" href={defaultUrl} />
+{!noindex && <link rel="alternate" hreflang="x-default" href={defaultUrl} />}
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={copy.meta.siteName} />

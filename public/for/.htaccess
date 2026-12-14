@@ -1,0 +1,7 @@
+# /for/<token>/ pages (application kit F3): one company's selected work.
+# The page's own <meta name="robots"> says noindex too; this header also covers
+# anything else served under /for/. Listing /for/ itself stays 403 through the
+# site-wide `Options -Indexes`, so tokens can't be enumerated.
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>
